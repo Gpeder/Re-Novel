@@ -6,15 +6,12 @@ import 'package:flutter/foundation.dart';
 
 import 'pdf_import.dart' show formatParagraphs;
 
-/// Livro lido de um EPUB: capítulos no formato do app + capa (se tiver).
 class EpubResult {
   final List<Map<String, dynamic>> chapters;
   final List<int>? cover;
   EpubResult(this.chapters, this.cover);
 }
 
-/// EPUB é um .zip com os capítulos em HTML: o texto já vem separado em
-/// parágrafos, então não precisa adivinhar nada como no PDF.
 Future<EpubResult> readEpub(String path) => compute(_readEpub, path);
 
 bool isEpubFile(String path) {
@@ -22,7 +19,7 @@ bool isEpubFile(String path) {
     final raf = File(path).openSync();
     final head = raf.readSync(2);
     raf.closeSync();
-    return head.length == 2 && head[0] == 0x50 && head[1] == 0x4B; // "PK" = zip
+    return head.length == 2 && head[0] == 0x50 && head[1] == 0x4B;
   } catch (_) {
     return false;
   }
@@ -46,7 +43,6 @@ EpubResult _readEpub(String path) {
   final opf = read(opfPath) ?? '';
   final base = opfPath.contains('/') ? opfPath.substring(0, opfPath.lastIndexOf('/') + 1) : '';
 
-  // manifest: id → (arquivo, tipo, propriedades)
   final items = <String, (String, String, String)>{};
   for (final m in RegExp(r'<item\b[^>]*>', caseSensitive: false).allMatches(opf)) {
     final tag = m.group(0)!;
@@ -57,7 +53,6 @@ EpubResult _readEpub(String path) {
 
   String resolve(String href) => base + Uri.decodeFull(href.split('#').first);
 
-  // capa
   String? coverHref;
   for (final it in items.values) {
     if (it.$3.contains('cover-image')) coverHref = it.$1;
@@ -68,7 +63,6 @@ EpubResult _readEpub(String path) {
   }
   final cover = coverHref == null ? null : bytes(resolve(coverHref));
 
-  // capítulos, na ordem do livro
   final chapters = <Map<String, dynamic>>[];
   final blockRe = RegExp(r'<(h[1-3]|p)\b[^>]*>([\s\S]*?)</\1>', caseSensitive: false);
   for (final id in spine) {
@@ -89,7 +83,7 @@ EpubResult _readEpub(String path) {
       }
       paras.add(t);
     }
-    if (paras.isEmpty) continue; // capa, página em branco
+    if (paras.isEmpty) continue;
     chapters.add({
       'title': title ?? 'Parte ${chapters.length + 1}',
       'startPage': chapters.length,
@@ -99,7 +93,6 @@ EpubResult _readEpub(String path) {
   return EpubResult(chapters, cover);
 }
 
-/// HTML do parágrafo → texto puro.
 String _plain(String html) {
   var t = html.replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), ' ').replaceAll(RegExp(r'<[^>]+>'), '');
   t = t.replaceAllMapped(RegExp(r'&#x([0-9a-fA-F]+);'), (m) => String.fromCharCode(int.parse(m[1]!, radix: 16)));

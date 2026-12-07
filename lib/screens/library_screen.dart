@@ -8,7 +8,6 @@ import '../theme.dart';
 import 'reader_screen.dart';
 import 'settings_sheet.dart';
 
-/// Biblioteca. Com [group], mostra só os livros daquele grupo (ex.: "ReZero").
 class LibraryScreen extends StatefulWidget {
   final String? group;
   const LibraryScreen({super.key, this.group});
@@ -19,7 +18,7 @@ class LibraryScreen extends StatefulWidget {
 
 class _LibraryScreenState extends State<LibraryScreen> {
   final app = AppState.I;
-  static bool _resumed = false; // abre o último livro só uma vez por abertura do app
+  static bool _resumed = false;
 
   @override
   void initState() {
@@ -45,13 +44,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (mounted) setState(() {});
   }
 
-  // ---------- importar ----------
+  // Importar
   Future<void> _import() async {
     final files = await app.pickPdfs();
     if (files.isEmpty || !mounted) return;
     var group = _group;
     if (group == null) {
-      // Volume novo de uma coleção que já existe: vai direto pra prateleira dela.
       final matches = files.map((f) => app.matchGroup(f.name)).toSet();
       if (matches.length == 1 && matches.first != null) {
         group = matches.first;
@@ -59,14 +57,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
         final existing = matches.whereType<String>();
         final answer = await _askGroupForImport(
             existing.isNotEmpty ? existing.first : app.suggestGroup(files), files.length);
-        if (answer == null || !mounted) return; // fechou o aviso: não importa
+        if (answer == null || !mounted) return;
         group = answer.isEmpty ? null : answer;
       }
     }
     await app.importFiles(files, group: group);
   }
 
-  /// Devolve o nome do grupo, '' pra "sem grupo" ou null se cancelou.
   Future<String?> _askGroupForImport(String suggestion, int count) {
     final p = app.palette;
     final ctrl = TextEditingController(text: suggestion);
@@ -112,7 +109,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  // ---------- grupos ----------
+  // Grupos
   Future<String?> _askText(String title, String initial, String okLabel) {
     final p = app.palette;
     final ctrl = TextEditingController(text: initial);
@@ -220,7 +217,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
       final name = await _askText('Renomear grupo', g, 'Salvar');
       if (name == null || name.trim().isEmpty || !mounted) return;
       app.renameGroup(g, name);
-      // Se estiver dentro do grupo, reabre com o nome novo.
       if (_group == g) {
         Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => LibraryScreen(group: name.trim())));
       }
@@ -368,7 +364,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 ),
                 Expanded(
                   child: RefreshIndicator(
-                    // Puxar pra baixo: recarrega capas e progresso.
                     onRefresh: app.refresh,
                     color: p.accent,
                     child: ListView(
@@ -414,7 +409,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       if (itemCount == 0)
                         _EmptyShelf(p: p)
                       else if (!inGroup) ...[
-                        // Prateleiras: uma por coleção, e os avulsos no fim.
                         for (final g in groups)
                           _Shelf(
                             title: g,
@@ -548,7 +542,7 @@ class BookCover extends StatelessWidget {
         child: Text(book.title,
             maxLines: 4,
             overflow: TextOverflow.ellipsis,
-            style: serif(size: 12, color: const Color(0xFFF0EEE6), height: 1.2)),
+            style: serif(size: 12, color: const Color(0xFFFFF4E6), height: 1.2)),
       );
     }
     return ClipRRect(
@@ -618,7 +612,7 @@ class _ImportButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return CustomPaint(
-      painter: _DashedBorder(p.border == Palette.escuro.border ? const Color(0xFF55534D) : const Color(0xFFCFCBBC)),
+      painter: _DashedBorder(p.border == Palette.escuro.border ? const Color(0xFF5A3D39) : const Color(0xFFD9C2A6)),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -842,7 +836,6 @@ class _BottomNav extends StatelessWidget {
   }
 }
 
-/// "agora", "há 5 min", "há 3 h", "ontem", "há 4 dias".
 String _ago(int millis) {
   final d = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(millis));
   if (d.inMinutes < 1) return 'agora';
@@ -893,7 +886,6 @@ class _SortRow extends StatelessWidget {
   }
 }
 
-/// Capa de um grupo: as capas dos primeiros volumes empilhadas.
 class _GroupTile extends StatelessWidget {
   final String name;
   final List<Book> books;
@@ -970,12 +962,11 @@ class _GroupTile extends StatelessWidget {
   }
 }
 
-/// Uma prateleira: título da coleção, capas lado a lado e a tábua embaixo.
 class _Shelf extends StatefulWidget {
   final String title;
   final List<Book> books;
   final Palette p;
-  final Book? focus; // volume que você está lendo: a prateleira já abre nele
+  final Book? focus;
   final void Function(Book) onOpen;
   final void Function(Book) onBookMenu;
   final VoidCallback? onSeeAll;
@@ -1062,7 +1053,6 @@ class _ShelfState extends State<_Shelf> {
             height: coverH + 14,
             child: Stack(
               children: [
-                // A tábua da prateleira, logo abaixo das capas.
                 Positioned(
                   left: -20,
                   right: -20,

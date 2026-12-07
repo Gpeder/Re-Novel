@@ -8,15 +8,14 @@ import 'hyphenate_pt.dart';
 const _scene = '⁂';
 const _indentChars = '  ';
 
-/// Uma linha já montada, pronta pra desenhar.
 class LaidLine {
-  final String text; // como aparece (com "-" quando a palavra foi quebrada)
-  final int start; // posição no texto do capítulo (pra salvar onde parou)
+  final String text;
+  final int start;
   final int end;
-  final double indent; // recuo da 1ª linha do parágrafo
-  final bool justified; // espalha as palavras até a borda
-  final double width; // largura da linha (já sem o recuo)
-  final bool center; // troca de cena (⁂)
+  final double indent;
+  final bool justified;
+  final double width;
+  final bool center;
   const LaidLine(this.text, this.start, this.end,
       {this.indent = 0, this.justified = false, this.width = 0, this.center = false});
 }
@@ -36,9 +35,6 @@ class _Tok {
   _Tok(this.text, this.start, this.end);
 }
 
-/// Monta as linhas como um leitor de livro: enche a linha, quebra a palavra
-/// em sílabas quando não cabe ("ime-diatamente") e estica os espaços só um
-/// pouco pra justificar. Se a linha ficaria muito esticada, deixa sem esticar.
 class LineComposer {
   final TextStyle style;
   final double width;
@@ -49,7 +45,7 @@ class LineComposer {
   late final double hyphen = _measure('-');
   late final double indent = _measure('a$_indentChars') - _measure('a');
   late final double lineHeight = _lineHeight();
-  late final double maxStretch = (style.fontSize ?? 16) * 0.45; // espaço extra máximo por espaço
+  late final double maxStretch = (style.fontSize ?? 16) * 0.45;
 
   LineComposer(this.style, this.width, this.justify);
 
@@ -69,8 +65,6 @@ class LineComposer {
 
   void dispose() => _tp.dispose();
 
-  /// Todas as linhas de um capítulo. Devolve a vez pra tela a cada
-  /// poucos milissegundos, então nunca trava, nem em capítulo enorme.
   Future<List<LaidLine>> layoutChapter(String text, {bool Function()? cancelled}) async {
     final out = <LaidLine>[];
     var pos = 0;
@@ -101,12 +95,10 @@ class LineComposer {
       body = body.substring(_indentChars.length);
       offset += _indentChars.length;
     } else {
-      first = false; // sem recuo (começo de capítulo / depois de ⁂)
+      first = false;
     }
     final hasIndent = first;
 
-    // Palavras com a posição de cada uma. O travessão de diálogo fica
-    // grudado na palavra seguinte, pra nunca virar um buraco esticado.
     final toks = <_Tok>[];
     for (final m in RegExp(r'[^ ]+').allMatches(body)) {
       final t = _Tok(m[0]!, offset + m.start, offset + m.end);
@@ -134,7 +126,6 @@ class LineComposer {
           natural += _word(w);
         }
         final extra = (avail - natural) / gaps;
-        // Muito esticado fica feio: nesse caso deixa solto à esquerda.
         just = extra >= 0 && extra <= maxStretch;
       }
       out.add(LaidLine(text, lineStart, end,
@@ -154,7 +145,6 @@ class LineComposer {
         i++;
         continue;
       }
-      // Não coube: tenta quebrar a palavra em sílabas.
       final room = avail - lineW - (line.isEmpty ? 0 : space);
       HyphenPoint? best;
       for (final hp in hyphenPoints(t.text)) {
@@ -170,7 +160,6 @@ class LineComposer {
         line = [];
         lineW = 0;
       } else if (line.isEmpty) {
-        // Palavra maior que a linha (raro): vai sozinha.
         line.add(t.text);
         emit(t.text, t.end, last: i == toks.length - 1);
         i++;
@@ -188,9 +177,6 @@ class LineComposer {
   }
 }
 
-/// Quebra um capítulo em páginas de linhas inteiras.
-/// É assíncrono: devolve a vez pra tela de tempos em tempos, então a
-/// leitura não trava. [cancelled] abandona no meio (ex.: mudou a fonte).
 Future<List<PageSlice>> paginateChapter(
   int chapter,
   String text,
@@ -200,7 +186,6 @@ Future<List<PageSlice>> paginateChapter(
   bool justify = true,
   bool Function()? cancelled,
 }) async {
-  // 2px de folga: nunca encosta nem passa da borda.
   final comp = _composerFor(style, math.max(40, size.width - 2), justify);
   {
     final lines = await comp.layoutChapter(text, cancelled: cancelled);
@@ -215,7 +200,6 @@ Future<List<PageSlice>> paginateChapter(
     while (i < lines.length) {
       final n = out.isEmpty ? firstCap : cap;
       final chunk = lines.sublist(i, math.min(lines.length, i + n));
-      // 1ª página começa em 0: é onde o título do capítulo aparece.
       out.add(PageSlice(chapter, out.isEmpty ? 0 : chunk.first.start, chunk.last.end, chunk));
       i += n;
     }
@@ -223,8 +207,6 @@ Future<List<PageSlice>> paginateChapter(
   }
 }
 
-// Reaproveita o mesmo medidor entre capítulos (guarda a largura das
-// palavras já medidas), em vez de começar do zero a cada capítulo.
 LineComposer? _lastComp;
 String? _lastKey;
 LineComposer _composerFor(TextStyle style, double width, bool justify) {

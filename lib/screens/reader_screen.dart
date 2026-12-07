@@ -36,9 +36,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
   int current = 0;
   bool showBars = true;
   String? _layoutKey;
-  bool _complete = false; // todas as páginas do livro já calculadas?
-  int _gen = 0; // muda quando a paginação precisa recomeçar (fonte, tela...)
-  List<int> _charStart = []; // posição de cada capítulo no livro (pra calcular %)
+  bool _complete = false;
+  int _gen = 0;
+  List<int> _charStart = [];
   int _totalChars = 1;
   late int _chapter = widget.book.chapter;
   late int _offset = widget.book.offset;
@@ -83,7 +83,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
     setState(() {});
   }
 
-  // ---------- paginação ----------
+  // Paginação
   double _titleHeight(String title, double width) {
     final tp = TextPainter(
       text: TextSpan(text: title, style: app.readerTitleStyle(app.palette.text)),
@@ -102,9 +102,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
     bool stale() => !mounted || gen != _gen;
 
     final style = app.readerStyle(app.palette.text);
-    app.readerTitleStyle(app.palette.text); // dispara o download da fonte do título
+    app.readerTitleStyle(app.palette.text);
     try {
-      await GoogleFonts.pendingFonts().timeout(const Duration(seconds: 4)); // mede com a fonte certa
+      await GoogleFonts.pendingFonts().timeout(const Duration(seconds: 4));
     } catch (_) {}
     if (stale()) return;
 
@@ -114,13 +114,11 @@ class _ReaderScreenState extends State<ReaderScreen> {
           justify: app.justify, cancelled: stale);
     }
 
-    // 2) Primeiro só o capítulo onde você parou: já dá pra ler.
     final startCh = _chapter.clamp(0, chapters!.length - 1);
     final first = await chapterPages(startCh);
     if (stale()) return;
     _show(first, complete: chapters!.length == 1);
 
-    // 3) O resto do livro em segundo plano, sem travar a leitura.
     final byChapter = <int, List<PageSlice>>{startCh: first};
     for (var c = 0; c < chapters!.length; c++) {
       if (c == startCh) continue;
@@ -131,7 +129,6 @@ class _ReaderScreenState extends State<ReaderScreen> {
     _show(all, complete: true);
   }
 
-  /// Troca a lista de páginas mantendo você no mesmo trecho.
   void _show(List<PageSlice> list, {required bool complete}) {
     var idx = list.indexWhere((s) => s.chapter == _chapter && s.end > _offset);
     if (idx < 0) idx = list.lastIndexWhere((s) => s.chapter == _chapter);
@@ -184,7 +181,6 @@ class _ReaderScreenState extends State<ReaderScreen> {
     if (idx >= 0) {
       _pc?.jumpToPage(idx);
     } else {
-      // Capítulo ainda não paginado: recomeça a partir dele.
       setState(() {
         _chapter = c;
         _offset = 0;
@@ -194,7 +190,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
     }
   }
 
-  // ---------- UI ----------
+  // UI
   @override
   Widget build(BuildContext context) {
     final p = app.palette;
@@ -275,7 +271,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
       final key =
           '${area.width.round()}x${area.height.round()}-${app.fontSize}-${app.serifFont}-${app.lineHeight}-${app.margin}-${app.justify}';
       if (key != _layoutKey) {
-        _layoutKey = key; // evita agendar duas vezes no mesmo frame
+        _layoutKey = key;
         WidgetsBinding.instance.addPostFrameCallback((_) => _paginate(area, key));
       }
       if (pages.isEmpty) {
@@ -321,7 +317,6 @@ class _ReaderScreenState extends State<ReaderScreen> {
                               Text(ch.title, style: title, textScaler: TextScaler.noScaling),
                               const SizedBox(height: _titleGap),
                             ],
-                            // Linhas já montadas (com sílaba quebrada e espaço controlado).
                             for (final l in s.lines)
                               l.center
                                   ? SizedBox(
@@ -335,8 +330,6 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                   : Padding(
                                       padding: EdgeInsets.only(left: l.indent),
                                       child: l.justified
-                                          // Cada palavra no seu lugar e o Flutter divide o espaço
-                                          // que sobra: a linha termina exatamente na borda.
                                           ? SizedBox(
                                               width: l.width,
                                               child: Row(
@@ -426,7 +419,6 @@ class _ReaderScreenState extends State<ReaderScreen> {
     });
   }
 
-  /// PDF escaneado (só imagem): não tem texto pra montar o livro.
   Widget _noText(Palette p) {
     final pad = MediaQuery.paddingOf(context);
     return Column(
@@ -448,7 +440,6 @@ class _ReaderScreenState extends State<ReaderScreen> {
     );
   }
 
-  /// Página (do app) onde o capítulo começa, quando já foi calculada.
   int? _chapterPage(int c) {
     if (!_complete) return null;
     final i = pages.indexWhere((s) => s.chapter == c);
