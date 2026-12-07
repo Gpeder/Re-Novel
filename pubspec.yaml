@@ -1,0 +1,27 @@
+name: leitor_novels
+description: Leitor de light novels em PDF, estilo Kindle.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.6.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  file_picker: ^13.4.1
+  syncfusion_flutter_pdf: ^27.1.48
+  pdfx: ^2.6.0
+  path_provider: ^2.1.4
+  path: ^1.9.0
+  shared_preferences: ^2.3.2
+  google_fonts: ^6.2.1
+  archive: '>=3.6.1 <5.0.0'
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
