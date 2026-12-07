@@ -26,39 +26,40 @@ class Palette {
     required this.dark,
   });
 
+  // Creme (60%), chocolate (30%), framboesa (10%)
   static const claro = Palette(
-    bg: Color(0xFFFAF9F5),
-    surface: Color(0xFFFFFFFF),
-    border: Color(0xFFE5E2D6),
-    text: Color(0xFF141413),
-    muted: Color(0xFF5E5D59),
-    track: Color(0xFFEDEAE0),
-    accent: Color(0xFFC6613F),
+    bg: Color(0xFFFFF4E6),
+    surface: Color(0xFFFFFAF3),
+    border: Color(0xFFEBD9C3),
+    text: Color(0xFF4B2E2B),
+    muted: Color(0xFF7D5F59),
+    track: Color(0xFFF0E1CD),
+    accent: Color(0xFFCB0F3C),
     onAccent: Color(0xFFFFFFFF),
     dark: false,
   );
 
   static const sepia = Palette(
-    bg: Color(0xFFF3EAD7),
-    surface: Color(0xFFFAF3E3),
-    border: Color(0xFFE2D5B8),
-    text: Color(0xFF3B2F1E),
-    muted: Color(0xFF6E5C43),
-    track: Color(0xFFE6D9BC),
-    accent: Color(0xFFB4572F),
+    bg: Color(0xFFF1DFC6),
+    surface: Color(0xFFF8EBD8),
+    border: Color(0xFFDDC4A3),
+    text: Color(0xFF4B2E2B),
+    muted: Color(0xFF735650),
+    track: Color(0xFFE4CDAD),
+    accent: Color(0xFFB00D34),
     onAccent: Color(0xFFFFFFFF),
     dark: false,
   );
 
   static const escuro = Palette(
-    bg: Color(0xFF1F1E1C),
-    surface: Color(0xFF2A2926),
-    border: Color(0xFF3A3935),
-    text: Color(0xFFE8E6DC),
-    muted: Color(0xFFA3A097),
-    track: Color(0xFF3A3935),
-    accent: Color(0xFFD97757),
-    onAccent: Color(0xFF1F1E1C),
+    bg: Color(0xFF0F0D0D),
+    surface: Color(0xFF2A1B19),
+    border: Color(0xFF3E2926),
+    text: Color(0xFFF5E9DA),
+    muted: Color(0xFFBDA79A),
+    track: Color(0xFF3E2926),
+    accent: Color(0xFFE8506F),
+    onAccent: Color(0xFF0F0D0D),
     dark: true,
   );
 
@@ -69,14 +70,13 @@ class Palette {
       };
 }
 
-/// Cores das capas geradas quando o PDF não tem capa renderizável.
 const coverColors = [
-  Color(0xFF6B4E3D),
-  Color(0xFF3F5B4B),
-  Color(0xFF2C3A4F),
-  Color(0xFF5A4A66),
-  Color(0xFF7A5A3A),
-  Color(0xFF4A5560),
+  Color(0xFF4B2E2B),
+  Color(0xFF6B3A35),
+  Color(0xFF8A2A3A),
+  Color(0xFF5A3F2E),
+  Color(0xFF3E2A2E),
+  Color(0xFF734B3F),
 ];
 
 TextStyle serif({double size = 16, FontWeight weight = FontWeight.w400, Color? color, double? height}) =>

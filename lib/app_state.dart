@@ -18,8 +18,6 @@ class ImportJob {
   ImportJob(this.name);
 }
 
-/// Estado do app: biblioteca + preferências de leitura.
-/// Tudo fica salvo só no aparelho (pasta do app + SharedPreferences).
 enum SortMode { recentes, titulo, adicionados }
 
 class AppState extends ChangeNotifier with WidgetsBindingObserver {
@@ -31,14 +29,14 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   List<Book> books = [];
   ReaderTheme theme = ReaderTheme.claro;
-  bool autoTheme = false; // segue o modo claro/escuro do celular
+  bool autoTheme = false;
   double fontSize = 18;
   bool serifFont = true;
   bool textMode = true;
-  double lineHeight = 1.6; // espaçamento entre linhas
-  int margin = 1; // 0 estreita, 1 média, 2 larga
+  double lineHeight = 1.6;
+  int margin = 1;
   bool justify = true;
-  bool autoResume = false; // abre direto no último livro
+  bool autoResume = false;
   SortMode sort = SortMode.recentes;
   ImportJob? job;
   String? lastError;
@@ -58,27 +56,22 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (autoTheme) notifyListeners();
   }
 
-  /// Livros soltos (fora de grupo) na ordem escolhida na biblioteca.
   List<Book> get sortedBooks => sortBooks(books.where((b) => b.group == null));
 
-  /// Nomes dos grupos, em ordem alfabética.
   List<String> get groups {
     final g = books.map((b) => b.group).whereType<String>().toSet().toList()..sort(naturalCompare);
     return g;
   }
 
-  /// Livros de um grupo, em ordem de volume ("Vol 2" antes de "Vol 10").
   List<Book> booksIn(String group) =>
       books.where((b) => b.group == group).toList()..sort((a, b) => naturalCompare(a.title, b.title));
 
-  /// Último livro aberto (de um grupo, ou de toda a biblioteca).
   Book? lastReadIn(String? group) {
     final read = books.where((b) => b.ready && b.lastOpened > 0 && (group == null || b.group == group)).toList()
       ..sort((a, b) => b.lastOpened.compareTo(a.lastOpened));
     return read.isEmpty ? null : read.first;
   }
 
-  /// Último aberto do grupo (pra ordenar grupos por "Recentes").
   int _groupLastOpened(String g) =>
       books.where((b) => b.group == g).fold(0, (m, b) => b.lastOpened > m ? b.lastOpened : m);
 
@@ -111,7 +104,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   String pdfPath(Book b) => p.join(_dir.path, '${b.id}.pdf');
   String dataPath(Book b) => p.join(_dir.path, '${b.id}.json');
   String coverPath(Book b) => p.join(_dir.path, '${b.id}.jpg');
-  String pagesPath(Book b) => p.join(_dir.path, '${b.id}.pages.json'); // cache da paginação
+  String pagesPath(Book b) => p.join(_dir.path, '${b.id}.pages.json');
 
   Book? get lastRead => lastReadIn(null);
 
@@ -143,13 +136,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (raw != null) {
       books = (jsonDecode(raw) as List).map((e) => Book.fromJson(e as Map<String, dynamic>)).toList();
       for (final b in books) {
-        if (b.status == 'importando') b.status = 'erro'; // app fechou no meio
+        if (b.status == 'importando') b.status = 'erro';
       }
     }
   }
 
-  /// Puxar pra atualizar: relê capas do disco e redesenha a tela.
-  /// Leve de propósito: não reprocessa livro nenhum.
   Future<void> refresh() async {
     PaintingBinding.instance.imageCache
       ..clear()
@@ -163,7 +154,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   void _saveBooks() => _prefs.setString('books', jsonEncode(books.map((b) => b.toJson()).toList()));
 
-  // ---------- preferências ----------
+  // Preferências
   void setTheme(ReaderTheme t) {
     theme = t;
     _prefs.setInt('theme', t.index);
@@ -206,7 +197,6 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-
   void setAutoResume(bool v) {
     autoResume = v;
     _prefs.setBool('autoResume', v);
@@ -225,7 +215,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  // ---------- progresso ----------
+  // Progresso
   void saveProgress(Book b, {int? chapter, int? offset, double? progress, int? pdfPage}) {
     if (chapter != null) b.chapter = chapter;
     if (offset != null) b.offset = offset;
@@ -235,9 +225,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _saveBooks();
   }
 
-  // ---------- backup ----------
-  // Só o que é seu e não dá pra recriar: progresso, coleções e ajustes.
-  // Os livros em si você importa de novo (fica leve, cabe em qualquer lugar).
+  // Backup
   static String _norm(String t) => t.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
 
   Future<String> saveBackup() async {
@@ -280,7 +268,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   Future<String> restoreBackup() async {
     final files = await FilePicker.pickFiles(type: FileType.any);
     if (files.isEmpty) return '';
-    final src = files.first.path; // igual à importação de livros: lê pelo caminho
+    final src = files.first.path;
     if (src == null) return 'Não deu pra ler esse arquivo de backup.';
     final data = jsonDecode(await File(src).readAsString()) as Map<String, dynamic>;
     if (data['app'] != 'leitor_novels') return 'Esse arquivo não é um backup do app.';
@@ -307,7 +295,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         _applySaved(b, m);
         matched++;
       } else {
-        pending[key] = m; // livro ainda não importado: aplica quando chegar
+        pending[key] = m;
       }
     }
     _prefs.setString('pendingBackup', jsonEncode(pending));
@@ -336,8 +324,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _prefs.setString('pendingBackup', jsonEncode(pending));
   }
 
-  // ---------- biblioteca ----------
-  /// Abre o seletor do Android. Pode escolher vários PDFs de uma vez.
+  // Biblioteca
   Future<List<PlatformFile>> pickPdfs() async {
     if (job != null) return [];
     return FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['pdf', 'epub']);
@@ -346,15 +333,12 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> importFiles(List<PlatformFile> files, {String? group}) async {
     if (job != null || files.isEmpty) return;
     lastError = null;
-    // Ordem de volume, pra importar e aparecer na sequência.
     final sorted = [...files]..sort((a, b) => naturalCompare(a.name, b.name));
     for (final f in sorted) {
       await _importOne(f, group);
     }
   }
 
-  /// Sugere um nome de grupo pelo começo em comum dos arquivos.
-  /// "ReZero - Volume 01 (Arco 1)", "ReZero - Volume 02..." → "ReZero"
   String suggestGroup(List<PlatformFile> files) {
     final titles = files.map((f) => _cleanTitle(f.name)).toList();
     var prefix = titles.first;
@@ -372,18 +356,15 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     return prefix.isEmpty ? titles.first : prefix;
   }
 
-  /// Nome da série sem o número do volume, pra comparar:
-  /// "Re Zero - Vol 28 - Arco 7" → "rezero".
   static String seriesKey(String title) {
     var t = title.toLowerCase();
     final cut = RegExp(r'(\s[-–—_:,(]\s*|\s)(vol(ume)?\.?|livro|tomo|book|parte|arco|cap[ií]tulo|cap\.?|v)\s*\d')
         .firstMatch(t);
     if (cut != null) t = t.substring(0, cut.start);
-    t = t.replaceFirst(RegExp(r'[\s\-–—_:.,(#]*\d+\s*$'), ''); // "Overlord 03"
+    t = t.replaceFirst(RegExp(r'[\s\-–—_:.,(#]*\d+\s*$'), '');
     return t.replaceAll(RegExp(r'[^a-z0-9à-ú]'), '');
   }
 
-  /// Coleção que já existe e combina com esse arquivo (ou null).
   String? matchGroup(String fileName) {
     final key = seriesKey(_cleanTitle(fileName));
     if (key.isEmpty) return null;
@@ -394,7 +375,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     return null;
   }
 
-  // ---------- grupos ----------
+  // Grupos
   void setGroup(Book b, String? group) {
     final g = group?.trim();
     b.group = (g == null || g.isEmpty) ? null : g;
@@ -412,7 +393,6 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  /// Desfaz o grupo: os livros voltam soltos pra biblioteca.
   void dissolveGroup(String group) {
     for (final b in books.where((b) => b.group == group)) {
       b.group = null;
@@ -438,14 +418,12 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       if (src != null) {
         await File(src).copy(pdfPath(book));
       } else {
-        // Android pode devolver content:// em vez de caminho de arquivo.
         final sink = File(pdfPath(book)).openWrite();
         await sink.addStream(f.readAsByteStream());
         await sink.close();
       }
       List<Map<String, dynamic>> chapters;
       if (isEpubFile(pdfPath(book))) {
-        // EPUB: texto já vem em parágrafos, capa vem dentro do arquivo.
         job?.progress = 0.5;
         notifyListeners();
         final ep = await readEpub(pdfPath(book));
@@ -467,7 +445,6 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       book.status = 'pronto';
       _applyPending(book);
       if (!book.hasText) {
-        // Sem texto não dá pra montar o livro: tira da biblioteca.
         job = null;
         lastError = '"${book.title}" é só imagem (PDF escaneado), não dá pra montar o livro com texto.';
         await removeBook(book);
@@ -492,7 +469,6 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  /// Tenta gerar a capa de novo (útil se a primeira tentativa falhou).
   Future<bool> regenerateCover(Book b) async {
     var ok = false;
     if (isEpubFile(pdfPath(b))) {
@@ -505,7 +481,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       ok = await renderCover(pdfPath(b), coverPath(b));
     }
     if (ok) {
-      await FileImage(File(coverPath(b))).evict(); // limpa o cache da imagem antiga
+      await FileImage(File(coverPath(b))).evict();
       b.hasCover = true;
       _saveBooks();
       notifyListeners();
@@ -532,7 +508,6 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   }
 }
 
-/// Compara títulos tratando números como números ("Vol 2" < "Vol 10").
 int naturalCompare(String a, String b) {
   final re = RegExp(r'(\d+)|(\D+)');
   final ta = re.allMatches(a.toLowerCase()).map((m) => m.group(0)!).toList();

@@ -1,16 +1,16 @@
 class Book {
   final String id;
   String title;
-  String status; // importando | pronto | erro
+  String status;
   bool hasText;
   bool hasCover;
   int chapterCount;
-  int chapter; // capítulo onde parou
-  int offset; // posição (caractere) dentro do capítulo
-  double progress; // 0..1
-  int pdfPage; // página no modo PDF original (1-based, 0 = nunca abriu)
-  int lastOpened; // millis
-  String? group; // coleção (ex.: "Re:Zero"); null = solto na biblioteca
+  int chapter;
+  int offset;
+  double progress;
+  int pdfPage;
+  int lastOpened;
+  String? group;
 
   Book({
     required this.id,
@@ -62,8 +62,8 @@ class Book {
 
 class Chapter {
   final String title;
-  final String text; // parágrafos separados por \n
-  final int startPage; // página do PDF (0-based) onde começa
+  final String text;
+  final int startPage;
 
   const Chapter({required this.title, required this.text, required this.startPage});
 

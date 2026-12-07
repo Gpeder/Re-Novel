@@ -7,8 +7,6 @@ import 'dart:ui' as ui;
 import 'package:pdfx/pdfx.dart' as pdfx;
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 
-/// Extrai o texto do PDF numa isolate separada (não trava a tela)
-/// e devolve a lista de capítulos já limpa.
 Future<List<Map<String, dynamic>>> extractChapters(String pdfPath, void Function(double) onProgress) async {
   final port = ReceivePort();
   await Isolate.spawn(_worker, [port.sendPort, pdfPath]);
@@ -54,11 +52,6 @@ class _Word {
   double get cy => (top + bottom) / 2;
 }
 
-/// Monta o texto da página pela posição das palavras.
-/// Alguns PDFs guardam cada palavra solta, e o extractText() devolvia
-/// uma palavra por linha. Aqui as palavras são agrupadas por altura (linha),
-/// ordenadas da esquerda pra direita, e parágrafos viram linha em branco
-/// (recuo na 1ª linha ou espaço maior entre linhas).
 String _pageText(PdfTextExtractor ex, int i) {
   final words = <_Word>[];
   try {
@@ -81,7 +74,6 @@ String _pageText(PdfTextExtractor ex, int i) {
   }
   if (words.isEmpty) return ex.extractText(startPageIndex: i, endPageIndex: i);
 
-  // Agrupa em linhas pela altura.
   words.sort((a, b) => a.cy.compareTo(b.cy));
   final rows = <List<_Word>>[];
   for (final w in words) {
@@ -97,7 +89,6 @@ String _pageText(PdfTextExtractor ex, int i) {
 
   final heights = words.map((w) => w.h).toList()..sort();
   final hMed = heights[heights.length ~/ 2];
-  // Margem mais comum da página (alguns PDFs recuam todas as linhas do parágrafo).
   final leftCount = <int, int>{};
   for (final r in rows) {
     final k = (r.map((w) => w.left).reduce(math.min) / 3).round();
@@ -105,7 +96,6 @@ String _pageText(PdfTextExtractor ex, int i) {
   }
   final minLeft = leftCount.entries.reduce((a, b) => b.value > a.value ? b : a).key * 3.0;
 
-  // Espaço normal entre linhas = mediana das distâncias.
   final gaps = <double>[
     for (var k = 1; k < rows.length; k++) rows[k].first.top - rows[k - 1].first.top,
   ]..sort();
@@ -119,8 +109,6 @@ String _pageText(PdfTextExtractor ex, int i) {
     final r = rows[k]..sort((a, b) => a.left.compareTo(b.left));
     final line = StringBuffer(r.first.text);
     for (var j = 1; j < r.length; j++) {
-      // Espaço só quando há distância de verdade (evita "Q u a n d o").
-      // Distância grande = outro bloco na mesma altura (ex.: cabeçalho e título).
       final gap = r[j].left - r[j - 1].right;
       if (gap > r[j].h * 1.5) {
         line.write('\n');
@@ -134,10 +122,8 @@ String _pageText(PdfTextExtractor ex, int i) {
     final scene = _sceneRe.hasMatch(text);
     if (k > 0) {
       final step = r.first.top - rows[k - 1].first.top;
-      // Linha anterior terminou antes da margem e fechou a frase = fim de parágrafo.
       final ends = _paraEndRe.hasMatch(prevLine);
       final short = prevRight < maxRight - hMed * 2.5 && ends;
-      // Recuo só abre parágrafo se a frase de cima já fechou.
       if (step > lineStep * 1.5 || (indented && ends) || short || scene) out.write('\n');
     }
     out.write(text);
@@ -153,37 +139,31 @@ final _sceneRe = RegExp(r'^[\s※*◇◆❖✦✧•·~=#⁂☆★◎○●♦-]
 final _paraEndRe = RegExp(r'([.!?…"”»)\]:—―~]|\.\.\.|\s[-–])\s*$');
 final _endSentRe = RegExp(r'[.!?…”"»)\]』」―—]$');
 
-/// Deixa o parágrafo com cara de livro: sem espaços sobrando,
-/// reticências e travessões certinhos, aspas grudadas no texto.
 String normalizePara(String t) {
   t = t.replaceAll(RegExp(r'\s+'), ' ').trim();
   t = t.replaceAll('ー ー', '——').replaceAll('ーー', '——').replaceAll('――', '——');
-  t = t.replaceAll(RegExp(r'(?:\.\s*){3,}'), '…'); // ".....", ". . ." → …
+  t = t.replaceAll(RegExp(r'(?:\.\s*){3,}'), '…');
   t = t.replaceAll(RegExp(r'…(\s*…)+'), '……');
-  t = t.replaceAll(RegExp(r'(?<=\w)…(?=\w)'), '… '); // "multidão…mas"
-  t = t.replaceAllMapped(RegExp(r'(?<=[a-zà-ú]{2})([.!?])(?=[A-ZÀ-Ú][a-zà-ú])'), (m) => '${m[1]} '); // "fim.Começo"
-  t = t.replaceAll(RegExp(r'(?<=[a-zà-ú]{3})(?=[A-ZÀ-Ú][a-zà-ú]{2})'), ' '); // "palavraMagia"
-  t = t.replaceAll(RegExp(r'(?<=\w)- (?=[A-ZÀ-Ú])'), '-'); // "Não- Satella"
-  t = t.replaceFirst(RegExp(r'^[-–]\s*'), '— '); // travessão de diálogo
+  t = t.replaceAll(RegExp(r'(?<=\w)…(?=\w)'), '… ');
+  t = t.replaceAllMapped(RegExp(r'(?<=[a-zà-ú]{2})([.!?])(?=[A-ZÀ-Ú][a-zà-ú])'), (m) => '${m[1]} ');
+  t = t.replaceAll(RegExp(r'(?<=[a-zà-ú]{3})(?=[A-ZÀ-Ú][a-zà-ú]{2})'), ' ');
+  t = t.replaceAll(RegExp(r'(?<=\w)- (?=[A-ZÀ-Ú])'), '-');
+  t = t.replaceFirst(RegExp(r'^[-–]\s*'), '— ');
   t = t.replaceAll(RegExp(r'(?<=\s)[-–](?=\s)'), '—');
-  t = t.replaceAllMapped(RegExp(r'\s+([,;:!?)\]}»”』」])'), (m) => m[1]!); // sem espaço antes da pontuação
+  t = t.replaceAllMapped(RegExp(r'\s+([,;:!?)\]}»”』」])'), (m) => m[1]!);
   t = t.replaceAll(RegExp(r'(?<=\w)\s+\.(?=\s|$|["”»])'), '.');
   t = t.replaceAll(RegExp(r'(?<=\w)\s+…'), '…');
-  t = t.replaceAllMapped(RegExp(r'([(\[{«“『「])\s+'), (m) => m[1]!); // sem espaço depois de abrir
+  t = t.replaceAllMapped(RegExp(r'([(\[{«“『「])\s+'), (m) => m[1]!);
   t = t.replaceAll(RegExp(r'\s*—\s*$'), '—');
-  t = t.replaceAllMapped(RegExp(r'([”»』」])(?=\w)'), (m) => '${m[1]} '); // espaço depois de fechar
+  t = t.replaceAllMapped(RegExp(r'([”»』」])(?=\w)'), (m) => '${m[1]} ');
   t = t.replaceAll(RegExp(r'\s+"$'), '"').replaceAll(RegExp(r'^"\s+'), '"');
   return t.replaceAll(RegExp(r' {2,}'), ' ').trim();
 }
 
-/// Marca de troca de cena (fica centralizada no leitor).
 const sceneBreak = '⁂';
 
-/// Recuo da 1ª linha do parágrafo, como no Kindle (~1,5 letra "M").
 const paraIndent = '  ';
 
-/// Junta os parágrafos do capítulo no formato do leitor:
-/// recuo na 1ª linha (menos no começo e depois de troca de cena).
 String formatParagraphs(List<String> raw) => _formatChapter(raw);
 
 String _formatChapter(List<String> raw) {
@@ -202,9 +182,6 @@ String _formatChapter(List<String> raw) {
   return out.join('\n');
 }
 
-/// Caracteres invisíveis/de controle que alguns PDFs (texto em itálico,
-/// fontes embutidas sem mapa de Unicode) jogam entre as letras.
-/// No leitor eles aparecem como quadradinhos: "▯Q▯u▯a▯n▯d▯o▯".
 final _junkRe = RegExp(
   r'(?![\n\t])[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\uFFFD]',
   unicode: true,
@@ -216,14 +193,11 @@ final _chapterRe = RegExp(
   r'^(cap[ií]tulo|chapter|pr[óo]logo|prologue|ep[íi]logo|epilogue|interl[úu]dio|interlude|posf[áa]cio|afterword)\b',
   caseSensitive: false,
 );
-/// Cabeçalho tipo "Re:Zero Kara Hajimeru Isekai Seikatsu – Arco 5 – Capítulo 74"
-/// no topo da página (PDFs de capítulos juntados num volume só).
 final _headerRe = RegExp(
   r'\s[–—-]\s*((?:cap[ií]tulo|chapter|pr[óo]logo|ep[íi]logo|interl[úu]dio|intermiss[ãa]o|extra|ap[êe]ndice)\b[^.!?]{0,40})$',
   caseSensitive: false,
 );
 final _urlRe = RegExp(r'^https?://\S+$');
-/// Página de editora/créditos (não é história): some inteira na importação.
 final _frontMatterRe = RegExp(
   r'comece a ler|digitaliza[çc][ãa]o, upload|upload e distribui|boletim informativo|yen ?press|yen on\b'
   r'|direitos? autora(l|is)|todos os direitos reservados|folha de rosto|lccn\.loc\.gov|\bisbn\b'
@@ -232,10 +206,8 @@ final _frontMatterRe = RegExp(
   caseSensitive: false,
 );
 
-/// Nota do autor no fim do volume ("Após a palavra"): daqui pra frente não é história.
 final _afterwordRe = RegExp(r'^(ap[óo]s a palavra|posf[áa]cio|p[óo]s-escrito|afterword)\b', caseSensitive: false);
 
-/// Linhas de "crédito"/cabeçalho que se repetem e não são história.
 final _noiseRe = RegExp(
   r'^((p[áa]gina\s*)?\d*\s*goldenagato\b|(https?://)?(www\.)?(mp4directs|jnovels)\.com/?$|p[áa]gina\s*\d+$'
   r'|traduzido d[oa] .* para o portugu|junte-se ao nosso discord'
@@ -244,13 +216,11 @@ final _noiseRe = RegExp(
   caseSensitive: false,
 );
 
-/// Cabeçalho de página tipo "Capítulo 61—1175 / 1701 páginas".
 final _runningRe = RegExp(
   r'^cap[ií]tulo\s*\d+\s*[—–-]\s*(p[áa]ginas?\s*)?[\d.]+\s*/\s*[\d.]+(\s*p[áa]ginas?)?$',
   caseSensitive: false,
 );
 
-/// "Arco 7 Capítulo 1 - Iniciação" / "Arc 5, Capítulo 39 - ..."
 final _arcHeadRe = RegExp(
   r'^arco?\s*\d+\s*,?\s*((?:cap[ií]tulo|interl[úu]dio|extra|pr[óo]logo|ep[íi]logo)\b.*)$',
   caseSensitive: false,
@@ -259,7 +229,6 @@ final _partsRe = RegExp(r'partes? \d', caseSensitive: false);
 final _tocLeaderRe = RegExp(r'\.{5,}\s*(p[áa]gina\s*)?\d+\s*$', caseSensitive: false);
 final _numKeyRe = RegExp(r'^\S+\s*\d+');
 
-/// Chave pra reconhecer o mesmo capítulo repetido no topo de várias páginas.
 String _headKey(String t) => (_numKeyRe.firstMatch(t)?.group(0) ?? t).toLowerCase();
 
 bool _isHeading(String l) => l.length <= 60 && _chapterRe.hasMatch(l) && !_partsRe.hasMatch(l);
@@ -267,12 +236,11 @@ bool _isHeading(String l) => l.length <= 60 && _chapterRe.hasMatch(l) && !_parts
 final _pageNumRe = RegExp(r'^\s*[-–]?\s*\d{1,4}\s*[-–]?\s*$');
 final _endsSentence = RegExp(r'[.!?…"”»」』)\]]$');
 
-/// Junta as linhas quebradas do PDF em parágrafos e separa em capítulos.
 List<Map<String, dynamic>> buildChapters(List<String> pages) {
   final chapters = <Map<String, dynamic>>[];
   var title = 'Início';
   var start = 0;
-  var paras = <(int, String)>[]; // (página, parágrafo)
+  var paras = <(int, String)>[];
   final cur = StringBuffer();
   var curPage = 0;
 
@@ -304,21 +272,18 @@ List<Map<String, dynamic>> buildChapters(List<String> pages) {
         .map((l) => l.trim())
         .where((l) => !_noiseRe.hasMatch(l) && !_runningRe.hasMatch(l))
         .toList();
-    // Página de sumário: vários títulos ou linhas "...... 24". Some inteira.
     final isToc = lines.where((l) => _isHeading(l) || _arcHeadRe.hasMatch(l)).length >= 3 ||
         lines.where(_tocLeaderRe.hasMatch).length >= 3 ||
         RegExp(r'^(conte[úu]do|[íi]ndice)\b', caseSensitive: false).hasMatch(lines.where((l) => l.isNotEmpty).take(2).join(' '));
     if (isToc && p > 0) continue;
-    // Créditos/editora: pouca prosa e cheio de "direitos autorais", "Yen Press"...
     final pageText = lines.join('\n');
     final hits = _frontMatterRe.allMatches(pageText).map((m) => m[0]!.toLowerCase()).toSet().length;
     if (hits >= 3 || (hits >= 1 && lines.where((l) => l.length > 60).length < 8)) continue;
-    // "Após a palavra": acabou a história deste volume.
     final top = lines.where((l) => l.isNotEmpty).take(3).join(' ');
     if ((chapters.isNotEmpty || paras.isNotEmpty) && _afterwordRe.hasMatch(top)) break;
     var firstLine = true;
-    var pageStart = true; // 1ª linha de texto da página (pode continuar o parágrafo anterior)
-    var pendingBreak = false; // linha vazia vista: parágrafo novo se vier mais texto nesta página
+    var pageStart = true;
+    var pendingBreak = false;
 
     for (var i = 0; i < lines.length; i++) {
       final line = lines[i];
@@ -331,7 +296,7 @@ List<Map<String, dynamic>> buildChapters(List<String> pages) {
         pendingBreak = false;
       }
       if (_pageNumRe.hasMatch(line)) continue;
-      if (_urlRe.hasMatch(line)) continue; // link do site embaixo do título
+      if (_urlRe.hasMatch(line)) continue;
 
       if (firstLine) {
         firstLine = false;
@@ -351,7 +316,7 @@ List<Map<String, dynamic>> buildChapters(List<String> pages) {
         final head = arc?.group(1)!.trim() ?? line;
         final key = _headKey(head);
         if (key == lastKey && p - lastHeadPage <= 3) {
-          lastHeadPage = p; // mesmo capítulo repetido no topo da página
+          lastHeadPage = p;
           continue;
         }
         lastKey = key;
@@ -364,7 +329,6 @@ List<Map<String, dynamic>> buildChapters(List<String> pages) {
           continue;
         }
         start = p;
-        // Subtítulo na linha seguinte ("Capítulo 1" + "O fim do começo")
         if (i + 1 < lines.length) {
           final next = lines[i + 1];
           if (next.isNotEmpty && next.length <= 60 && !_endsSentence.hasMatch(next) && !_pageNumRe.hasMatch(next)) {
@@ -385,12 +349,10 @@ List<Map<String, dynamic>> buildChapters(List<String> pages) {
         final startsNew = (c0.toUpperCase() == c0 && c0.toLowerCase() != c0) || '—-–"“[«'.contains(c0);
         final startsLower = c0.toLowerCase() == c0 && c0.toUpperCase() != c0;
         if (pageStart && _endSentRe.hasMatch(prev) && startsNew) {
-          // virou a página e a frase anterior já tinha acabado: parágrafo novo
           flushPara();
           curPage = p;
           cur.write(line);
         } else if (prev.endsWith('-') && !prev.endsWith(' -') && startsLower) {
-          // palavra quebrada com hífen no fim da linha
           cur
             ..clear()
             ..write(prev.substring(0, prev.length - 1))
@@ -405,8 +367,6 @@ List<Map<String, dynamic>> buildChapters(List<String> pages) {
   }
   flushChapter();
 
-
-  // Sem capítulos detectados: divide em partes de ~20 páginas.
   if (chapters.length == 1 && pages.length > 30) {
     final all = chapters.first['_paras'] as List<(int, String)>;
     chapters.clear();
@@ -420,7 +380,6 @@ List<Map<String, dynamic>> buildChapters(List<String> pages) {
       });
     }
   }
-  // Tira sobras: "Início" só com crédito e capítulos que são só aviso de "não traduzido".
   chapters.removeWhere((c) {
     final t = c['text'] as String;
     if (c['title'] == 'Início' && t.length < 300) return true;
@@ -432,7 +391,6 @@ List<Map<String, dynamic>> buildChapters(List<String> pages) {
   return chapters;
 }
 
-/// Renderiza a primeira página do PDF como capa (jpg).
 Future<bool> renderCover(String pdfPath, String outPath) async {
   try {
     final doc = await pdfx.PdfDocument.openFile(pdfPath);
@@ -447,8 +405,6 @@ Future<bool> renderCover(String pdfPath, String outPath) async {
     await page.close();
     await doc.close();
     if (img == null) return false;
-    // Se a 1ª página é uma ilustração (capa), corta a margem branca em volta
-    // e usa só a imagem. Se é só texto, fica a página inteira.
     final bytes = await _cropToArtwork(img.bytes) ?? img.bytes;
     await File(outPath).writeAsBytes(bytes);
     return true;
@@ -457,8 +413,6 @@ Future<bool> renderCover(String pdfPath, String outPath) async {
   }
 }
 
-/// Acha a área "desenhada" da página (o que não é branco) e recorta.
-/// Devolve null quando não vale a pena (página de texto, ou já sem margem).
 Future<Uint8List?> _cropToArtwork(Uint8List encoded) async {
   try {
     final codec = await ui.instantiateImageCodec(encoded);
@@ -473,7 +427,6 @@ Future<Uint8List?> _cropToArtwork(Uint8List encoded) async {
       return px[i] < 238 || px[i + 1] < 238 || px[i + 2] < 238;
     }
 
-    // Linha/coluna conta como desenho se ≥3% dos pixels não forem brancos.
     bool rowHas(int y) {
       var n = 0;
       for (var x = 0; x < w; x += 2) {
@@ -506,10 +459,9 @@ Future<Uint8List?> _cropToArtwork(Uint8List encoded) async {
     }
 
     final cw = right - left, ch = bottom - top;
-    if (cw < w * 0.35 || ch < h * 0.35) return null; // quase vazio
-    if (cw > w * 0.97 && ch > h * 0.97) return null; // já ocupa a página toda
+    if (cw < w * 0.35 || ch < h * 0.35) return null;
+    if (cw > w * 0.97 && ch > h * 0.97) return null;
 
-    // Ilustração = muitos pixels coloridos/escuros. Página de texto tem pouca tinta.
     var inked = 0, total = 0;
     for (var y = top; y < bottom; y += 4) {
       for (var x = left; x < right; x += 4) {

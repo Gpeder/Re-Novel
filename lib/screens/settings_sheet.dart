@@ -211,7 +211,7 @@ class _SettingsSheet extends StatelessWidget {
     } catch (_) {
       msg = restore ? 'Não deu pra ler esse arquivo de backup.' : 'Não deu pra salvar o backup.';
     }
-    if (msg.isEmpty) return; // cancelou
+    if (msg.isEmpty) return;
     messenger.showSnackBar(SnackBar(content: Text(msg)));
   }
 
@@ -374,8 +374,6 @@ class _AutoChip extends StatelessWidget {
   }
 }
 
-/// Fonte: mexe à vontade e só aplica quando você solta o dedo.
-/// Assim o livro não é remontado a cada pixel do arrasto.
 class _FontSlider extends StatefulWidget {
   const _FontSlider();
 

@@ -1,15 +1,8 @@
-/// Separação de sílabas em português, pra quebrar palavra no fim da linha
-/// ("ime-diatamente") como livro de verdade. Regras simples e seguras:
-/// - nunca separa vogais (evita errar em hiato/ditongo);
-/// - consoante antes de vogal começa sílaba: ca-sa, pe-dra;
-/// - grupos que não se separam ficam juntos: br, cr, pl, tr, ch, lh, nh…
-/// - os outros pares de consoantes se separam: car-ro, pas-so, ap-to;
-/// - sobra no mínimo 2 letras antes e 3 depois do hífen.
 library;
 
 const _vowels = 'aeiouáéíóúâêôãõàüy';
 const _together = {
-  'bl', 'br', 'cl', 'cr', 'dl', 'dr', 'fl', 'fr', 'gl', 'gr', 'kl', 'kr', 'pl', 'pr', //
+  'bl', 'br', 'cl', 'cr', 'dl', 'dr', 'fl', 'fr', 'gl', 'gr', 'kl', 'kr', 'pl', 'pr',
   'tl', 'tr', 'vl', 'vr', 'ch', 'lh', 'nh',
 };
 
@@ -17,9 +10,6 @@ bool _isVowel(String c) => _vowels.contains(c);
 
 final _wordRe = RegExp(r'^([^A-Za-zÀ-ÿ]*)([A-Za-zÀ-ÿ]+(?:-[A-Za-zÀ-ÿ]+)*)([^A-Za-zÀ-ÿ]*)$');
 
-/// Um ponto onde a palavra pode quebrar.
-/// [hyphen] = precisa desenhar "-" no fim da linha (falso quando a palavra
-/// já tem hífen, tipo "xeque-mate": quebra depois do hífen dela).
 class HyphenPoint {
   final int pos;
   final bool hyphen;
@@ -45,7 +35,7 @@ List<HyphenPoint> _compute(String token) {
     }
     base += w.length;
     if (k < parts.length - 1) {
-      base += 1; // o "-" da palavra composta
+      base += 1;
       out.add(HyphenPoint(base, false));
     }
   }
@@ -58,15 +48,15 @@ Iterable<int> _syllables(String s) sync* {
   var last = 0;
   for (var i = 2; i < n - 2; i++) {
     final c = s[i];
-    if (_isVowel(c) || !_isVowel(s[i + 1])) continue; // queremos consoante + vogal
+    if (_isVowel(c) || !_isVowel(s[i + 1])) continue;
     final prev = s[i - 1];
     int b;
     if (_isVowel(prev)) {
-      b = i; // V-CV
+      b = i;
     } else if (_together.contains(prev + c)) {
-      b = i - 1; // V-CCV (pe-dra, ma-lha)
+      b = i - 1;
     } else {
-      b = i; // VC-CV (car-ro, pas-so)
+      b = i;
     }
     if (b >= 2 && n - b >= 3 && b > last) {
       last = b;
