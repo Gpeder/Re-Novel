@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models.dart';
+import 'services/comic_import.dart';
 import 'services/epub_import.dart';
 import 'services/pdf_import.dart';
 import 'theme.dart';
@@ -39,6 +40,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   bool autoResume = false;
   SortMode sort = SortMode.recentes;
   ImportJob? job;
+  bool comics = false;
   String? lastError;
 
   Palette get palette {
@@ -56,18 +58,28 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (autoTheme) notifyListeners();
   }
 
-  List<Book> get sortedBooks => sortBooks(books.where((b) => b.group == null));
+  Iterable<Book> get _shelf => books.where((b) => b.isComic == comics);
+
+  void setComics(bool v) {
+    if (comics == v) return;
+    comics = v;
+    notifyListeners();
+  }
+
+  List<Book> get sortedBooks => sortBooks(_shelf.where((b) => b.group == null));
 
   List<String> get groups {
-    final g = books.map((b) => b.group).whereType<String>().toSet().toList()..sort(naturalCompare);
+    final g = _shelf.map((b) => b.group).whereType<String>().toSet().toList()..sort(naturalCompare);
     return g;
   }
 
   List<Book> booksIn(String group) =>
-      books.where((b) => b.group == group).toList()..sort((a, b) => naturalCompare(a.title, b.title));
+      _shelf.where((b) => b.group == group).toList()..sort((a, b) => naturalCompare(a.title, b.title));
 
-  Book? lastReadIn(String? group) {
-    final read = books.where((b) => b.ready && b.lastOpened > 0 && (group == null || b.group == group)).toList()
+  Book? lastReadIn(String? group, {bool anyKind = false}) {
+    final read = (anyKind ? books : _shelf)
+        .where((b) => b.ready && b.lastOpened > 0 && (group == null || b.group == group))
+        .toList()
       ..sort((a, b) => b.lastOpened.compareTo(a.lastOpened));
     return read.isEmpty ? null : read.first;
   }
@@ -105,8 +117,15 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   String dataPath(Book b) => p.join(_dir.path, '${b.id}.json');
   String coverPath(Book b) => p.join(_dir.path, '${b.id}.jpg');
   String pagesPath(Book b) => p.join(_dir.path, '${b.id}.pages.json');
+  String comicDir(Book b) => p.join(_dir.path, '${b.id}_paginas');
 
-  Book? get lastRead => lastReadIn(null);
+  List<String> comicPages(Book b) {
+    final d = Directory(comicDir(b));
+    if (!d.existsSync()) return const [];
+    return d.listSync().whereType<File>().map((f) => f.path).toList()..sort(naturalCompare);
+  }
+
+  Book? get lastRead => lastReadIn(null, anyKind: true);
 
   TextStyle readerStyle(Color color) => serifFont
       ? serif(size: fontSize, color: color, height: lineHeight)
@@ -330,6 +349,69 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     return FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['pdf', 'epub']);
   }
 
+  Future<List<PlatformFile>> pickComics() async {
+    if (job != null) return [];
+    return FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['cbz', 'zip', 'pdf']);
+  }
+
+  Future<void> importComics(List<PlatformFile> files, {String? group, required bool rtl}) async {
+    if (job != null || files.isEmpty) return;
+    lastError = null;
+    final sorted = [...files]..sort((a, b) => naturalCompare(a.name, b.name));
+    for (final f in sorted) {
+      await _importComic(f, group, rtl);
+    }
+  }
+
+  Future<void> _importComic(PlatformFile f, String? group, bool rtl) async {
+    final book = Book(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      title: _cleanTitle(f.name),
+      group: group,
+      kind: 'quadrinho',
+      rtl: rtl,
+    );
+    books.insert(0, book);
+    job = ImportJob(f.name);
+    _saveBooks();
+    notifyListeners();
+    try {
+      final src = pdfPath(book);
+      if (f.path != null) {
+        await File(f.path!).copy(src);
+      } else {
+        final sink = File(src).openWrite();
+        await sink.addStream(f.readAsByteStream());
+        await sink.close();
+      }
+      job?.progress = 0.3;
+      notifyListeners();
+      if (isEpubFile(src)) {
+        final count = await extractComicPages(src, comicDir(book));
+        await File(src).delete();
+        book.pageCount = count;
+        final pages = comicPages(book);
+        if (pages.isNotEmpty) {
+          await File(pages.first).copy(coverPath(book));
+          book.hasCover = true;
+        }
+      } else {
+        book.pageCount = await pdfPageCount(src);
+        book.hasCover = await renderCover(src, coverPath(book));
+      }
+      if (book.pageCount == 0) throw Exception('vazio');
+      book.hasText = false;
+      book.status = 'pronto';
+      _applyPending(book);
+    } catch (_) {
+      book.status = 'erro';
+      lastError = 'Não consegui abrir "${f.name}". Use CBZ ou PDF de imagens.';
+    }
+    job = null;
+    _saveBooks();
+    notifyListeners();
+  }
+
   Future<void> importFiles(List<PlatformFile> files, {String? group}) async {
     if (job != null || files.isEmpty) return;
     lastError = null;
@@ -465,13 +547,19 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       final f = File(path);
       if (await f.exists()) await f.delete();
     }
+    final dir = Directory(comicDir(b));
+    if (await dir.exists()) await dir.delete(recursive: true);
     _saveBooks();
     notifyListeners();
   }
 
   Future<bool> regenerateCover(Book b) async {
     var ok = false;
-    if (isEpubFile(pdfPath(b))) {
+    final pages = b.isComic ? comicPages(b) : const <String>[];
+    if (pages.isNotEmpty) {
+      await File(pages.first).copy(coverPath(b));
+      ok = true;
+    } else if (isEpubFile(pdfPath(b))) {
       final cover = (await readEpub(pdfPath(b))).cover;
       if (cover != null) {
         await File(coverPath(b)).writeAsBytes(cover);

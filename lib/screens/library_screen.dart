@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../models.dart';
 import '../theme.dart';
+import 'comic_reader_screen.dart';
 import 'reader_screen.dart';
 import 'settings_sheet.dart';
 
@@ -33,7 +34,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   Future<void> _open(Book b) async {
     if (!b.ready) return;
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ReaderScreen(book: b)));
+    await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => b.isComic ? ComicReaderScreen(book: b) : ReaderScreen(book: b)));
     if (mounted) setState(() {});
   }
 
@@ -46,7 +48,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   // Importar
   Future<void> _import() async {
-    final files = await app.pickPdfs();
+    final comics = app.comics;
+    final files = comics ? await app.pickComics() : await app.pickPdfs();
     if (files.isEmpty || !mounted) return;
     var group = _group;
     if (group == null) {
@@ -61,7 +64,84 @@ class _LibraryScreenState extends State<LibraryScreen> {
         group = answer.isEmpty ? null : answer;
       }
     }
-    await app.importFiles(files, group: group);
+    if (!comics) {
+      await app.importFiles(files, group: group);
+      return;
+    }
+    if (!mounted) return;
+    final rtl = await _askDirection();
+    if (rtl == null) return;
+    await app.importComics(files, group: group, rtl: rtl);
+  }
+
+  Future<bool?> _askDirection() {
+    final p = app.palette;
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: p.surface,
+        title: Text('Como se lê?', style: serif(size: 20, weight: FontWeight.w600, color: p.text)),
+        content: Text('Dá pra trocar depois, dentro do leitor.',
+            style: sans(size: 14, color: p.muted, height: 1.45)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('HQ (esquerda → direita)')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Mangá')),
+        ],
+      ),
+    );
+  }
+
+  void _showHelp() {
+    final p = app.palette;
+    Widget item(IconData icon, String title, String text) => Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 20, color: p.accent),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: sans(size: 14, weight: FontWeight.w600, color: p.text)),
+                    const SizedBox(height: 2),
+                    Text(text, style: sans(size: 13, color: p.muted, height: 1.4)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: p.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(22, 22, 22, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Como funciona', style: serif(size: 22, weight: FontWeight.w600, color: p.text)),
+              const SizedBox(height: 18),
+              item(Icons.menu_book_outlined, 'Livros',
+                  'Importe PDF ou EPUB. O app tira o texto e monta páginas tipo Kindle. PDF escaneado (só imagem) não funciona aqui.'),
+              item(Icons.collections_bookmark_outlined, 'Quadrinhos',
+                  'Importe CBZ ou PDF de imagens. Mangá lê da direita pra esquerda, HQ da esquerda pra direita.'),
+              item(Icons.touch_app_outlined, 'Lendo',
+                  'Toque nas laterais pra virar a página e no meio pra mostrar ou esconder as barras.'),
+              item(Icons.folder_outlined, 'Grupos',
+                  'Volumes da mesma série ficam juntos numa prateleira. Segure um livro pra mudar de grupo.'),
+              item(Icons.refresh, 'Atualizar', 'Puxe a biblioteca pra baixo pra recarregar capas e progresso.'),
+              item(Icons.cloud_upload_outlined, 'Backup',
+                  'Em Ajustes, salve o progresso num arquivo. No celular novo, importe os livros e depois restaure.'),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<String?> _askGroupForImport(String suggestion, int count) {
@@ -76,7 +156,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Os $count PDFs ficam juntos numa pasta, sem misturar com o resto.',
+            Text('Os $count arquivos ficam juntos numa pasta, sem misturar com o resto.',
                 style: sans(size: 14, color: p.muted, height: 1.45)),
             const SizedBox(height: 14),
             TextField(
@@ -344,24 +424,32 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           style: serif(size: inGroup ? 26 : 30, weight: FontWeight.w600, color: p.text),
                         ),
                       ),
-                      if (inGroup) ...[
+                      if (inGroup)
                         _IconBox(
                           p: p,
                           tooltip: 'Opções do grupo',
                           icon: Icons.more_horiz,
                           onTap: () => _groupMenu(_group!, p),
+                        )
+                      else
+                        _IconBox(
+                          p: p,
+                          tooltip: 'Como funciona',
+                          icon: Icons.info_outline,
+                          onTap: _showHelp,
                         ),
-                        const SizedBox(width: 8),
-                      ],
-                      _IconBox(
-                        p: p,
-                        tooltip: 'Ajustes de leitura',
-                        icon: Icons.tune,
-                        onTap: () => showReaderSettings(context),
-                      ),
                     ],
                   ),
                 ),
+                if (!inGroup)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                    child: _KindSwitch(
+                      p: p,
+                      comics: app.comics,
+                      onChanged: app.setComics,
+                    ),
+                  ),
                 Expanded(
                   child: RefreshIndicator(
                     onRefresh: app.refresh,
@@ -374,7 +462,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         _ContinueCard(book: last, p: p, onTap: () => _open(last)),
                         const SizedBox(height: 22),
                       ],
-                      _ImportButton(p: p, busy: app.job != null, onTap: _import),
+                      _ImportButton(p: p, busy: app.job != null, onTap: _import, comics: app.comics),
                       if (app.job != null) ...[
                         const SizedBox(height: 16),
                         _JobCard(job: app.job!, p: p),
@@ -388,7 +476,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         crossAxisAlignment: CrossAxisAlignment.baseline,
                         textBaseline: TextBaseline.alphabetic,
                         children: [
-                          Text(inGroup ? 'Volumes' : 'Seus livros',
+                          Text(inGroup ? 'Volumes' : (app.comics ? 'Seus quadrinhos' : 'Seus livros'),
                               style: serif(size: 20, weight: FontWeight.w600, color: p.text)),
                           const Spacer(),
                           Text(
@@ -407,7 +495,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       ],
                       const SizedBox(height: 14),
                       if (itemCount == 0)
-                        _EmptyShelf(p: p)
+                        _EmptyShelf(p: p, comics: app.comics)
                       else if (!inGroup) ...[
                         for (final g in groups)
                           _Shelf(
@@ -422,7 +510,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           ),
                         if (books.isNotEmpty)
                           _Shelf(
-                            title: groups.isEmpty ? 'Seus livros' : 'Avulsos',
+                            title: groups.isEmpty ? (app.comics ? 'Seus quadrinhos' : 'Seus livros') : 'Avulsos',
                             books: books,
                             p: p,
                             onOpen: _open,
@@ -586,7 +674,7 @@ class _ContinueCard extends StatelessWidget {
                         style: serif(size: 18, weight: FontWeight.w600, color: p.text, height: 1.25)),
                     const SizedBox(height: 6),
                     Text(
-                      '${book.hasText ? 'Capítulo ${book.chapter + 1} de ${book.chapterCount} · $pct%' : 'Página ${book.pdfPage}'}'
+                      '${book.hasText ? 'Capítulo ${book.chapter + 1} de ${book.chapterCount} · $pct%' : 'Página ${book.offset + 1} de ${book.pageCount} · $pct%'}'
                       ' · ${_ago(book.lastOpened)}',
                       style: sans(size: 13, color: p.muted),
                     ),
@@ -607,7 +695,8 @@ class _ImportButton extends StatelessWidget {
   final Palette p;
   final bool busy;
   final VoidCallback onTap;
-  const _ImportButton({required this.p, required this.busy, required this.onTap});
+  final bool comics;
+  const _ImportButton({required this.p, required this.busy, required this.onTap, this.comics = false});
 
   @override
   Widget build(BuildContext context) {
@@ -625,7 +714,7 @@ class _ImportButton extends StatelessWidget {
               children: [
                 Icon(Icons.upload_outlined, size: 20, color: busy ? p.muted : p.text),
                 const SizedBox(width: 10),
-                Text('Importar arquivo',
+                Text(comics ? 'Importar quadrinho' : 'Importar arquivo',
                     style: sans(size: 15, weight: FontWeight.w500, color: busy ? p.muted : p.text)),
               ],
             ),
@@ -732,7 +821,8 @@ class _ErrorCard extends StatelessWidget {
 
 class _EmptyShelf extends StatelessWidget {
   final Palette p;
-  const _EmptyShelf({required this.p});
+  final bool comics;
+  const _EmptyShelf({required this.p, this.comics = false});
 
   @override
   Widget build(BuildContext context) {
@@ -740,11 +830,15 @@ class _EmptyShelf extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 32),
       child: Column(
         children: [
-          Icon(Icons.menu_book_outlined, size: 36, color: p.muted),
+          Icon(comics ? Icons.collections_bookmark_outlined : Icons.menu_book_outlined, size: 36, color: p.muted),
           const SizedBox(height: 12),
-          Text('Nenhum livro ainda', style: serif(size: 18, weight: FontWeight.w600, color: p.text)),
+          Text(comics ? 'Nenhum quadrinho ainda' : 'Nenhum livro ainda',
+              style: serif(size: 18, weight: FontWeight.w600, color: p.text)),
           const SizedBox(height: 6),
-          Text('Toque em "Importar arquivo" e escolha os volumes que você tem.',
+          Text(
+              comics
+                  ? 'Toque em "Importar quadrinho" e escolha arquivos CBZ ou PDF de imagens.'
+                  : 'Toque em "Importar arquivo" e escolha os volumes que você tem.',
               textAlign: TextAlign.center, style: sans(size: 13, color: p.muted, height: 1.45)),
         ],
       ),
@@ -1145,6 +1239,58 @@ class _ShelfState extends State<_Shelf> {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _KindSwitch extends StatelessWidget {
+  final Palette p;
+  final bool comics;
+  final ValueChanged<bool> onChanged;
+  const _KindSwitch({required this.p, required this.comics, required this.onChanged});
+
+  Widget _option(String label, IconData icon, bool selected, VoidCallback onTap) => Expanded(
+        child: GestureDetector(
+          onTap: onTap,
+          behavior: HitTestBehavior.opaque,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            height: 38,
+            decoration: BoxDecoration(
+              color: selected ? p.accent : Colors.transparent,
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 17, color: selected ? p.onAccent : p.muted),
+                const SizedBox(width: 6),
+                Text(label,
+                    style: sans(
+                        size: 14,
+                        weight: selected ? FontWeight.w600 : FontWeight.w400,
+                        color: selected ? p.onAccent : p.muted)),
+              ],
+            ),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: p.border),
+      ),
+      child: Row(
+        children: [
+          _option('Livros', Icons.menu_book_outlined, !comics, () => onChanged(false)),
+          _option('Quadrinhos', Icons.collections_bookmark_outlined, comics, () => onChanged(true)),
         ],
       ),
     );

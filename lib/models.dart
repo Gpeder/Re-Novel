@@ -11,6 +11,9 @@ class Book {
   int pdfPage;
   int lastOpened;
   String? group;
+  String kind;
+  bool rtl;
+  int pageCount;
 
   Book({
     required this.id,
@@ -25,9 +28,13 @@ class Book {
     this.pdfPage = 0,
     this.lastOpened = 0,
     this.group,
+    this.kind = 'livro',
+    this.rtl = true,
+    this.pageCount = 0,
   });
 
   bool get ready => status == 'pronto';
+  bool get isComic => kind == 'quadrinho';
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -42,6 +49,9 @@ class Book {
         'pdfPage': pdfPage,
         'lastOpened': lastOpened,
         'group': group,
+        'kind': kind,
+        'rtl': rtl,
+        'pageCount': pageCount,
       };
 
   factory Book.fromJson(Map<String, dynamic> j) => Book(
@@ -57,6 +67,9 @@ class Book {
         pdfPage: j['pdfPage'] as int? ?? 0,
         lastOpened: j['lastOpened'] as int? ?? 0,
         group: j['group'] as String?,
+        kind: j['kind'] as String? ?? 'livro',
+        rtl: j['rtl'] as bool? ?? true,
+        pageCount: j['pageCount'] as int? ?? 0,
       );
 }
 
